@@ -5,9 +5,9 @@
 //   GET  /api/glm-quota/version  最新发布版本(走 pnpm/npm 同源的 registry 配置)
 //   POST /api/glm-quota/update   在本 profile 内执行 pnpm 自更新
 //
-// API Key 不会离开 Host 进程:它从凭据服务解析(config.apiKeyRef,默认
-// ZAI_CODING_CN_API_KEY),或取 config.apiKey——与 dsh-llm-pi-ai 为
-// zai-coding-cn 路由读取同一凭据引用的方式一致。
+// API Key 不会离开 Host 进程:它从凭据服务解析(config.apiKeyRef,未配置时按
+// ZAI_CODING_CN_API_KEY → ZAI_API_KEY 依次尝试),或取 config.apiKey——与
+// dsh-llm-pi-ai 为 GLM 路由读取同一凭据引用的方式一致。
 //
 // 上游端点(官方 glm-plan-usage / ZCode 监控接口):
 //   GET {endpoint}/api/monitor/usage/quota/limit
@@ -30,7 +30,7 @@ import fsSync from "node:fs";
 
 const run = promisify(execFileCb);
 
-const DEFAULT_REF = "ZAI_CODING_CN_API_KEY";
+const DEFAULT_REFS = ["ZAI_CODING_CN_API_KEY", "ZAI_API_KEY"];
 const DEFAULT_ENDPOINT = "https://open.bigmodel.cn";
 const DEFAULT_REGISTRY = "https://registry.npmjs.org";
 const QUOTA_PATH = "/api/monitor/usage/quota/limit";
@@ -122,15 +122,16 @@ async function resolveKey(ctx, config) {
   if (!credentials || typeof credentials.resolve !== "function") {
     throw fail("credentials service is unavailable");
   }
-  const ref = typeof config?.apiKeyRef === "string" && config.apiKeyRef.trim().length > 0
+  const explicit = typeof config?.apiKeyRef === "string" && config.apiKeyRef.trim().length > 0
     ? config.apiKeyRef.trim()
-    : DEFAULT_REF;
-  const resolved = await credentials.resolve(ref);
-  const value = typeof resolved?.value === "string" ? resolved.value.trim() : "";
-  if (value.length === 0) {
-    throw fail(`credential "${ref}" is not configured (set it on the web Models page or via config.apiKey)`);
+    : "";
+  const refs = explicit ? [explicit] : DEFAULT_REFS;
+  for (const ref of refs) {
+    const resolved = await credentials.resolve(ref);
+    const value = typeof resolved?.value === "string" ? resolved.value.trim() : "";
+    if (value.length > 0) return value;
   }
-  return value;
+  throw fail(`credential "${refs.join('" / "')}" is not configured (set it on the web Models page or via config.apiKey)`);
 }
 
 function endpointBase(config) {

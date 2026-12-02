@@ -27,7 +27,7 @@ A lightweight DeepSeek Harness plugin that shows your GLM Coding Plan quota as a
 
 - **实时额度**:输入框统计行内常驻 pill,60 秒轮询(Host 下发,`minIntervalSec` 可调,下限 30 秒;首帧前本地 30 秒兜底);pill 百分比与详情卡片共用同一套强调色(5h 蓝 `#0B7FFF`、工具紫 `#9E77ED`、周窗口青、积分琥珀),≥80% 琥珀、≥95% 红同步覆盖
 - **5h 重置倒计时**:pill 末尾常驻 5 小时窗口的重置倒计时(悬浮看具体时刻),颜色跟随 5h 窗口;面板内 5h 卡片头部右侧展示倒计时
-- **仅在 GLM 会话显示**:通过会话的模型选择投影判断,只有当前会话走 **Coding Plan 路由** 且使用 `glm-*` 模型时才渲染;纯 API 计费路由(消耗余额而非套餐)不会误亮,非 GLM 会话完全零请求
+- **仅在 GLM 会话显示**:通过会话的模型选择投影判断,只有当前会话的 provider id 属于已知 Coding Plan 路由(`zai`、含 `coding` 的 id,或 `zhipu`/`bigmodel` 等)且使用 `glm-*` 模型时才渲染;非 GLM 会话完全零请求。注意模型选择投影不含 baseURL,同一 id 指向纯 API 计费端点时无法自动区分
 - **点击详情**:双列卡片式面板 —— 每个窗口一张卡片(标题 + 大号百分比 + 右侧重置时刻 + 5px 粗进度条,正常态按卡片着色),绝对用量(如工具调用 7/100)与各模型明细折叠进卡片悬浮提示;24 小时用量卡**默认折叠**(只显示标题与 24h 总 token,点击头部展开小时级 token sparkline、按模型明细与调用次数;展开状态会话内记忆,刷新/新会话回到默认折叠),另有档位徽标(悬浮看套餐版本说明)、一键打开官方用量页、手动强制刷新
 - **空闲降频**:页面可见但 5 分钟无操作时自动降为 5 分钟一轮,恢复操作立即刷新;最小化/切走完全停止
 - **插件版本与一键更新**:面板页脚显示插件版本号(灰色小字,与套餐档位无关);每小时静默检查一次新版本(由 Host 经 pnpm 同源的 registry 查询,镜像/代理与安装一致;失败不打扰),有更新时出现「可更新」绿色药丸,点击弹出确认气泡,确认后由 Host 端执行 pnpm 自更新并自动刷新页面;若 Host 半部也随升级变更,页脚会提示「宿主待重启」(重启 DSH 后生效),反之页面落后于 Host 时提示「页面待刷新」;插件配置 `enableSelfUpdate: false` 可关闭自更新入口
@@ -37,7 +37,7 @@ A lightweight DeepSeek Harness plugin that shows your GLM Coding Plan quota as a
 ## 要求
 
 - DeepSeek Harness(Desktop 或 `dsh web`,建议较新版本)
-- 已在 DSH 模型页配置 GLM Coding Plan 供应商(如 `zai-coding-cn`),其 API Key 会通过凭据引用自动解析(默认 `ZAI_CODING_CN_API_KEY`)
+- 已在 DSH 模型页配置 GLM Coding Plan 供应商(内置 `zai`,或自定义 `zai-coding-cn` 等),其 API Key 会通过凭据引用自动解析(默认依次尝试 `ZAI_CODING_CN_API_KEY`、`ZAI_API_KEY`)
 
 > [!NOTE]
 > 作者仅在 **Lite 档(历史版本 V1:5 小时窗口 + 月度工具额度)** 上实际验证过。V2(含周窗口)与新版积分制是按官方响应字段做的适配,逻辑上兼容但未经真机验证;如显示异常,欢迎提 issue 附上返回结构。
@@ -90,7 +90,7 @@ dsh plugin --profile <你的profile> add <克隆目录的绝对路径>
 | --- | --- | --- |
 | `endpoint` | `https://open.bigmodel.cn` | 全球站用户改为 `https://api.z.ai` |
 | `minIntervalSec` | `60` | 上游最小请求间隔(秒),下限 30 |
-| `apiKeyRef` | `ZAI_CODING_CN_API_KEY` | 凭据引用名(与模型页写入的引用一致) |
+| `apiKeyRef` | `ZAI_CODING_CN_API_KEY` → `ZAI_API_KEY` | 凭据引用名(与模型页写入的引用一致;留空时按顺序尝试两个默认引用) |
 | `apiKey` | 无 | 直接内联 key(不推荐,优先用凭据引用) |
 | `organizationId` | 无 | 团队版 Coding Plan 的组织 ID(`org-` 开头);与 `projectId` 同时配置即启用团队模式 |
 | `projectId` | 无 | 团队版 Coding Plan 的项目 ID(`proj_` 开头) |

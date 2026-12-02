@@ -25,6 +25,12 @@ window.__ModuleLoader__.load({
     const PLUGIN_VERSION = '1.3.2';
     const UPDATE_CHECK_MS = 60 * 60_000; // re-check the Host for a newer release hourly
     let updateCheck = { at: 0, latest: null }; // module-level: shared across mounts
+    // Provider ids that denote a GLM Coding Plan route. `zai` is DSH's built-in
+    // GLM provider id; the rest cover the common custom ids. Ids containing
+    // "coding" match by pattern. The modelSelection projection carries no
+    // baseURL, so a plain-API route sharing one of these ids can still match;
+    // a Host-side baseURL check is the planned follow-up.
+    const CODING_PROVIDER_IDS = new Set(['zai', 'zai-coding-cn', 'zhipu', 'zhipuai', 'bigmodel', 'glm-coding']);
 
     // Module-level locale broadcast: apply() subscribes to the ctx `locale/change`
     // event and components follow through a hook, so an in-session language switch
@@ -305,10 +311,11 @@ window.__ModuleLoader__.load({
     /**
      * Version-proof limit labeling: derive the base word from the type keyword
      * (V1/V2/credit plans) and the window from the unit/number pair observed in
-     * the quota/limit response (3=hour 5=month; 4=week for V2 weekly limits),
-     * falling back to the raw type for unknown future shapes.
+     * the quota/limit response (3=hour 5=month; 4=week for V2 weekly limits;
+     * 6=week on personal plans), falling back to the raw type for unknown
+     * future shapes.
      */
-    function limitInfo(limit, t) {
+    function limitInfo(limit, t, teamPlan) {
       const type = String(limit.type || '').toUpperCase();
       let base;
       if (type.includes('CREDIT')) base = t('creditsBase');
@@ -316,9 +323,15 @@ window.__ModuleLoader__.load({
       else if (type.includes('TIME') || type.includes('TOOL') || type.includes('MCP')) base = t('toolsBase');
       else base = limit.type;
       const n = Number(limit.number);
-      // unit 6(团队版 CREDIT 限额)的窗口语义随套餐档位变化(观察到月/滚动周两种),
-      // 不做硬编码:unitWord 查不到时 win 为 null,卡片标题回落为基础词「积分」。
-      const unitWord = { 1: t('unitDay'), 2: t('unitDay'), 3: t('unitHour'), 4: t('unitWeek'), 5: t('unitMonth') }[Number(limit.unit)];
+      const unit = Number(limit.unit);
+      // 个人版 Coding Plan 的周窗口是 unit 6(不是 4)。团队版 CREDIT 也用 6,
+      // 但其语义随套餐档位变化(观察到月/滚动周两种),因此团队版 CREDIT 不硬编码,
+      // unitWord 查不到时 win 为 null,卡片标题回落为基础词「积分」。
+      const unitWord = {
+        1: t('unitDay'), 2: t('unitDay'), 3: t('unitHour'),
+        4: t('unitWeek'), 5: t('unitMonth'),
+        ...(unit === 6 && !(teamPlan && type.includes('CREDIT')) ? { 6: t('unitWeek') } : {}),
+      }[unit];
       const win = unitWord && Number.isFinite(n) && n > 0 ? `${n > 1 ? n : ''}${unitWord}` : null;
       return { label: win ? `${base} · ${win}` : base, base, win };
     }
@@ -424,9 +437,9 @@ window.__ModuleLoader__.load({
      * text, and a thick accent-colored progress bar. Per-model usageDetails
      * fold into the hover tooltip instead of taking panel space.
      */
-    function LimitRow({ limit, t, isPrimary }) {
+    function LimitRow({ limit, t, isPrimary, teamPlan }) {
       const pct = Math.max(0, Math.min(100, Math.round(Number(limit.percentage) || 0)));
-      const info = limitInfo(limit, t);
+      const info = limitInfo(limit, t, teamPlan);
       const reset = resetInfo(limit.nextResetTime, t);
       const detailLines = Array.isArray(limit.usageDetails) && limit.usageDetails.length > 0
         ? limit.usageDetails.map((entry) => `${entry.modelCode || entry.show_name || '-'}: ${entry.usage ?? 0}`)
@@ -470,7 +483,7 @@ window.__ModuleLoader__.load({
       const typeOf = (limit) => String(limit.type || '').toUpperCase();
       let desc;
       if (limits.some((limit) => typeOf(limit).includes('CREDIT'))) desc = t('planDescCredit');
-      else if (limits.some((limit) => Number(limit.unit) === 4)) desc = t('planDescV2');
+      else if (limits.some((limit) => [4, 6].includes(Number(limit.unit)))) desc = t('planDescV2');
       else desc = t('planDescV1');
       return desc;
     }
@@ -504,10 +517,11 @@ window.__ModuleLoader__.load({
       const selectionNow = selection?.next ?? selection?.lastUsed ?? null;
       const providerId = String(selectionNow?.provider || "").toLowerCase();
       const modelId = String(selectionNow?.model || "").toLowerCase();
-      const isCodingPlanRoute = providerId.includes("coding") || providerId.includes("zai-coding");
+      const isCodingPlanRoute = providerId.includes("coding") || CODING_PROVIDER_IDS.has(providerId);
       const isGlmModel = modelId.startsWith("glm");
       const isGlmSession = !!selectionNow && isCodingPlanRoute && isGlmModel;
       const [state, refresh, refreshBusy] = useQuotaPoll(isGlmSession);
+      const teamPlan = state.planType === 'team';
       const [open, setOpen] = React.useState(false);
       // 24h usage card starts collapsed (chart/model body unmounted); the
       // choice lives for the page session only, every fresh load collapses again
@@ -622,7 +636,7 @@ window.__ModuleLoader__.load({
       // 最多三段,避免窄输入框里 pill 溢出。
       const segments = [
         { key: 'tokens', label: t('seg5h'), limit: limits.find((limit) => typeOf(limit).includes('TOKEN') && Number(limit.unit) === 3) },
-        { key: 'week', label: t('segWeek'), limit: limits.find((limit) => Number(limit.unit) === 4 && !isCredit(limit)) },
+        { key: 'week', label: t('segWeek'), limit: limits.find((limit) => [4, 6].includes(Number(limit.unit)) && !isCredit(limit)) },
         { key: 'tools', label: t('segTool'), limit: limits.find((limit) => { const ty = typeOf(limit); return ty.includes('TIME') || ty.includes('TOOL') || ty.includes('MCP'); }) },
         { key: 'credit', label: t('segCredit'), limit: limits.find(isCredit) },
       ].filter((seg) => seg.limit !== undefined).slice(0, 3);
@@ -654,13 +668,13 @@ window.__ModuleLoader__.load({
           ...segments.map((seg, index) => {
             const pct = Math.max(0, Math.min(100, Math.round(Number(seg.limit.percentage) || 0)));
             const accent = cardColor(pct, seg.limit, typeOf(seg.limit));
-            return h('span', { key: seg.key, className: 'glmq-seg', title: limitInfo(seg.limit, t).label },
+            return h('span', { key: seg.key, className: 'glmq-seg', title: limitInfo(seg.limit, t, teamPlan).label },
               h('span', { className: 'glmq-seg-label' }, seg.label),
               h('span', { className: 'glmq-pct', style: { '--glmq-state': accent } }, pct + '%'),
               index < segments.length - 1 ? h('span', { className: 'glmq-sep' }, '·') : null);
           }),
           primaryReset
-            ? h('span', { key: 'reset', className: 'glmq-seg', title: `${limitInfo(primary.limit, t).label} · ${primaryReset.title}` },
+            ? h('span', { key: 'reset', className: 'glmq-seg', title: `${limitInfo(primary.limit, t, teamPlan).label} · ${primaryReset.title}` },
               h('span', { className: 'glmq-sep' }, '·'),
               h('span', { className: 'glmq-reset', style: { '--glmq-state': cardColor(primaryPct, primary.limit, typeOf(primary.limit)) } },
                 CLOCK_ICON,
@@ -710,8 +724,9 @@ window.__ModuleLoader__.load({
               onClick: () => refresh(true),
             }, REFRESH_ICON)),
           limits.length > 0
-            ? h('div', { className: 'glmq-cards' }, limits.map((limit) => h(LimitRow, {
-              key: limit.type, limit, t,
+            ? h('div', { className: 'glmq-cards' }, limits.map((limit, index) => h(LimitRow, {
+              key: `${typeOf(limit)}:${limit.unit ?? ''}:${limit.number ?? ''}:${index}`,
+              limit, t, teamPlan,
               // the 5h token window is the primary (countdown) card
               isPrimary: typeOf(limit).includes('TOKEN') && Number(limit.unit) === 3,
             })))
