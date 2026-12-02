@@ -22,7 +22,7 @@ window.__ModuleLoader__.load({
     // now reports ITS loaded version via payload.client.version, so a forgotten
     // bump shows up as a visible "host restart pending / page outdated" footer
     // hint instead of a silently wrong number.
-    const PLUGIN_VERSION = '1.3.2';
+    const PLUGIN_VERSION = '1.5.0';
     const UPDATE_CHECK_MS = 60 * 60_000; // re-check the Host for a newer release hourly
     let updateCheck = { at: 0, latest: null }; // module-level: shared across mounts
     // Provider ids that denote a GLM Coding Plan route. `zai` is DSH's built-in
