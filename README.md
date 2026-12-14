@@ -17,7 +17,7 @@ A lightweight DeepSeek Harness plugin that shows your GLM Coding Plan quota as a
 
 ## 截图
 
-> v1.5.0 双列卡片式详情面板(布局自 v1.3.2 起未变;截图摄于 v1.3.1,24h 用量卡为展开态;v1.3.2 起该卡默认折叠,点击头部展开。Lite 档模拟数据、本地渲染,着色与布局与真实环境一致):
+> v1.5.1 双列卡片式详情面板(布局自 v1.3.2 起未变;截图摄于 v1.3.1,24h 用量卡为展开态;v1.3.2 起该卡默认折叠,点击头部展开。Lite 档模拟数据、本地渲染,着色与布局与真实环境一致):
 
 | 正常(<80%,绿/蓝) | 告警(≥80%,琥珀) | 临界(≥95%,红) |
 | :---: | :---: | :---: |
@@ -36,10 +36,10 @@ A lightweight DeepSeek Harness plugin that shows your GLM Coding Plan quota as a
 
 ## 要求
 
-- DeepSeek Harness **0.2.1-rc.5 或更新**(`<0.3.0`;Desktop 或 `dsh web`)
+- DeepSeek Harness **0.2.1-rc.5 或更新**(`<0.4.0`;Desktop 或 `dsh web`)
 - 已在 DSH 模型页配置 GLM Coding Plan 供应商(内置 `zai`,或自定义 `zai-coding-cn` 等),其 API Key 会通过凭据引用自动解析(默认依次尝试 `ZAI_CODING_CN_API_KEY`、`ZAI_API_KEY`)
 
-> 插件在 `package.json` 中声明了宿主要求(`engines.dsh` 与 `peerDependencies["@deepseek-ai/dsh"]`),不兼容的宿主会在安装/激活时被 DSH 插件管理器拦截。
+> 插件在 `package.json` 中声明了宿主要求(`engines.dsh`),不兼容的宿主会在安装/激活时被 DSH 插件管理器拦截。
 
 > [!NOTE]
 > 作者仅在 **Lite 档(历史版本 V1:5 小时窗口 + 月度工具额度)** 上实际验证过。V2(含周窗口)与新版积分制是按官方响应字段做的适配,逻辑上兼容但未经真机验证;如显示异常,欢迎提 issue 附上返回结构。
